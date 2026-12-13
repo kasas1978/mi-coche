@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MI COCHE</title>
+<meta name="theme-color" content="#7e22ce">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MI COCHE">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{--bg:#111827;--card:#1f2937;--input:#2d3748;--orange:#f97316;--purple:#a78bfa;
+    --text:#f9fafb;--muted:#9ca3af;--red:#ef4444;--green:#22c55e}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:linear-gradient(90deg,#7e22ce,#f97316);text-align:center;
+    padding:calc(env(safe-area-inset-top) + 28px) 16px 24px}
+  header h1{margin:0;font-size:2rem;font-weight:900;letter-spacing:.08em}
+  header p{margin:6px 0 0;font-weight:700;letter-spacing:.06em;opacity:.9;font-size:.85rem}
+  main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+  .card{background:var(--card);border-left:5px solid var(--orange);border-radius:14px;padding:18px 18px 20px;margin-bottom:18px}
+  label,.title{display:block;color:var(--purple);font-weight:800;text-transform:uppercase;letter-spacing:.04em;font-size:.95rem;margin:0 0 10px}
+  .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+  .head .title{margin:0}
+  .pts{background:var(--orange);color:#fff;font-weight:900;border-radius:8px;padding:5px 12px;white-space:nowrap}
+  input{width:100%;background:var(--input);color:var(--text);border:0;border-radius:10px;font-size:1rem;padding:14px 16px;font-family:inherit;outline:none}
+  input:focus-visible,button:focus-visible{box-shadow:0 0 0 2px var(--orange)}
+  input::placeholder{color:var(--muted)}
+  button.big{width:100%;min-height:64px;border-radius:12px;border:0;background:var(--orange);color:#fff;font-size:1.25rem;font-weight:900;font-family:inherit;cursor:pointer;letter-spacing:.04em}
+  button.big:active{filter:brightness(.9)}
+  .btns{display:flex;gap:14px;margin-top:16px}
+  .btns button{flex:1;min-height:48px;border-radius:10px;padding:13px 6px;font-size:1rem;font-weight:800;font-family:inherit;cursor:pointer;background:var(--input);color:var(--text);border:1px solid #4b5563}
+  .btns button:active{background:var(--orange);border-color:var(--orange)}
+  .note{font-size:.85rem;color:var(--muted);margin-top:10px}
+  .dist{text-align:center;font-size:2.6rem;font-weight:900;margin:6px 0}
+  .sub{text-align:center;color:var(--muted);font-size:.95rem}
+  #arrow{display:block;margin:10px auto;width:90px;height:90px;transition:transform .2s}
+  .ok{color:var(--green)} .err{color:var(--red)}
+  #upd{position:fixed;top:0;left:0;right:0;z-index:5;background:var(--orange);color:#fff;font-weight:800;
+    padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  #upd[hidden]{display:none}
+  #upd button{background:#fff;color:#7e22ce;border:0;border-radius:8px;padding:8px 14px;min-height:40px;font-weight:900;font-family:inherit}
+  [hidden]{display:none!important}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="upd" hidden role="status"><span id="updt">Hay una versión nueva</span><button id="updb" type="button">Actualizar</button></div>
+<header><h1>MI COCHE</h1><p>DÓNDE HE APARCADO · v<span id="ver"></span></p></header>
+<main>
+  <section class="card">
+    <button class="big" id="save" type="button">📍 APARCAR AQUÍ</button>
+    <div class="note" id="msg">Pulsa al bajar del coche para guardar la ubicación.</div>
+  </section>
+
+  <section class="card" id="car" hidden>
+    <div class="head"><span class="title">Tu coche</span><span class="pts" id="when"></span></div>
+    <svg id="arrow" viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,6 82,86 50,68 18,86" fill="#f97316"/></svg>
+    <div class="dist" id="dist">—</div>
+    <div class="sub" id="dir">Buscando tu posición…</div>
+    <div class="note" id="acc"></div>
+    <label for="nota" style="margin-top:16px">Nota (planta, calle…)</label>
+    <input id="nota" type="text" placeholder="Ej. Planta -2, plaza 45" autocomplete="off">
+    <div class="btns">
+      <button type="button" id="map">CÓMO LLEGAR</button>
+      <button type="button" id="del">BORRAR</button>
+    </div>
+  </section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const VERSION='1.0';$('#ver').textContent=VERSION;
+const K='micoche';let car=JSON.parse(localStorage.getItem(K)||'null'),me=null,heading=null,watch=null;
+const rad=x=>x*Math.PI/180;
+function dist(a,b){const R=6371000,dl=rad(b.lat-a.lat),dn=rad(b.lng-a.lng);
+  const h=Math.sin(dl/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function bearing(a,b){const y=Math.sin(rad(b.lng-a.lng))*Math.cos(rad(b.lat));
+  const x=Math.cos(rad(a.lat))*Math.sin(rad(b.lat))-Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lng-a.lng));
+  return(Math.atan2(y,x)*180/Math.PI+360)%360}
+const pts=['norte','noreste','este','sureste','sur','suroeste','oeste','noroeste'];
+function render(){
+  $('#car').hidden=!car;if(!car){stop();return}
+  $('#when').textContent=new Date(car.t).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+  $('#nota').value=car.nota||'';
+  if(!me){return}
+  const d=dist(me,car),b=bearing(me,car);
+  $('#dist').textContent=d<1000?Math.round(d)+' m':(d/1000).toFixed(1).replace('.',',')+' km';
+  $('#dir').textContent=d<15?'¡Estás junto al coche!':'Hacia el '+pts[Math.round(b/45)%8];
+  $('#arrow').style.transform='rotate('+(heading==null?b:b-heading)+'deg)';
+  $('#acc').textContent='Precisión GPS: ±'+Math.round(me.acc)+' m';
+}
+function start(){if(watch!=null||!navigator.geolocation)return;
+  watch=navigator.geolocation.watchPosition(p=>{me={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};render()},
+    ()=>{$('#dir').textContent='No puedo obtener tu posición. Activa el GPS.'},{enableHighAccuracy:true,maximumAge:5000})}
+function stop(){if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}}
+function compass(){
+  const h=e=>{const v=e.webkitCompassHeading!=null?e.webkitCompassHeading:(e.absolute&&e.alpha!=null?360-e.alpha:null);if(v!=null){heading=v;render()}};
+  const add=()=>{addEventListener('deviceorientationabsolute',h,true);addEventListener('deviceorientation',h,true)};
+  if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)
+    DeviceOrientationEvent.requestPermission().then(r=>{if(r==='granted')add()}).catch(()=>{});else add()}
+$('#save').onclick=()=>{
+  const m=$('#msg');m.className='note';m.textContent='Obteniendo ubicación…';compass();
+  if(!navigator.geolocation){m.className='note err';m.textContent='Tu navegador no tiene GPS.';return}
+  navigator.geolocation.getCurrentPosition(p=>{
+    car={lat:p.coords.latitude,lng:p.coords.longitude,t:Date.now(),nota:''};
+    localStorage.setItem(K,JSON.stringify(car));me=null;m.className='note ok';
+    m.textContent='✔ Coche guardado (±'+Math.round(p.coords.accuracy)+' m)';start();render()},
+    e=>{m.className='note err';m.textContent='No se pudo obtener la ubicación. Permite el acceso al GPS.'},
+    {enableHighAccuracy:true,timeout:20000,maximumAge:0})};
+$('#nota').addEventListener('input',e=>{if(car){car.nota=e.target.value;localStorage.setItem(K,JSON.stringify(car))}});
+$('#map').onclick=()=>open('https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+car.lat+','+car.lng,'_blank');
+$('#del').onclick=()=>{if(confirm('¿Borrar la ubicación del coche?')){car=null;me=null;localStorage.removeItem(K);$('#msg').className='note';$('#msg').textContent='Pulsa al bajar del coche para guardar la ubicación.';render()}};
+if(car){compass();start()}render();
+async function chk(){try{const m=(await(await fetch('index.html?_='+Date.now(),{cache:'no-store'})).text()).match(/const VERSION='([^']+)'/);
+  if(m&&m[1]!==VERSION){$('#updt').textContent='Versión '+m[1]+' disponible';$('#upd').hidden=false}}catch(e){}}
+$('#updb').onclick=async()=>{try{(await navigator.serviceWorker.getRegistrations()).forEach(r=>r.unregister());
+  await Promise.all((await caches.keys()).map(k=>caches.delete(k)))}catch(e){}location.reload()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()});
+['focus','pageshow'].forEach(e=>addEventListener(e,chk));setInterval(chk,300000);chk();
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));
+</script>
+</body>
+</html>
